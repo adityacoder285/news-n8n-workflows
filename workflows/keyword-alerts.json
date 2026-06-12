@@ -1,0 +1,22 @@
+{
+  "name": "NewsData — Keyword Alerts",
+  "nodes": [
+    {"parameters":{"rule":{"interval":[{"field":"hours","hoursInterval":1}]}},"id":"schedule-1","name":"Every Hour","type":"n8n-nodes-base.scheduleTrigger","typeVersion":1.2,"position":[0,0]},
+    {"parameters":{"url":"https://newsdata.io/api/1/latest","sendQuery":true,"queryParameters":{"parameters":[{"name":"apikey","value":"={{ $env.NEWSDATA_API_KEY }}"},{"name":"q","value":"artificial intelligence"},{"name":"language","value":"en"}]},"options":{}},"id":"http-1","name":"NewsData: Latest News","type":"n8n-nodes-base.httpRequest","typeVersion":4.2,"position":[220,0]},
+    {"parameters":{"fieldToSplitOut":"results","options":{}},"id":"split-1","name":"Split Articles","type":"n8n-nodes-base.splitOut","typeVersion":1,"position":[440,0]},
+    {"parameters":{"jsCode":"const store = $getWorkflowStaticData('global');\nconst seen = store.seenIds || [];\nconst nl = String.fromCharCode(10);\nconst out = [];\nfor (const item of $input.all()) {\n  const a = item.json;\n  const id = a.article_id || a.link;\n  if (!id || seen.includes(id)) { continue; }\n  seen.push(id);\n  const kw = Array.isArray(a.keywords) ? a.keywords.slice(0, 6).join(', ') : '';\n  const sentiment = a.sentiment ? a.sentiment : 'n/a (needs paid plan)';\n  const aiTag = Array.isArray(a.ai_tag) ? a.ai_tag.join(', ') : (a.ai_tag || '');\n  const parts = [a.title || 'Untitled'];\n  if (a.source_id) { parts.push('Source: ' + a.source_id); }\n  if (a.pubDate) { parts.push('Published: ' + a.pubDate); }\n  if (kw) { parts.push('Keywords: ' + kw); }\n  parts.push('Sentiment: ' + sentiment);\n  if (aiTag) { parts.push('AI tags: ' + aiTag); }\n  if (a.link) { parts.push(a.link); }\n  out.push({ json: { isNew: true, articleId: id, text: parts.join(nl) } });\n}\nstore.seenIds = seen.slice(-500);\nreturn out.length ? out : [{ json: { isNew: false } }];"},"id":"code-1","name":"Filter New & Format","type":"n8n-nodes-base.code","typeVersion":2,"position":[660,0]},
+    {"parameters":{"conditions":{"options":{"caseSensitive":true,"leftValue":"","typeValidation":"loose"},"conditions":[{"id":"c1","leftValue":"={{ $json.isNew }}","rightValue":true,"operator":{"type":"boolean","operation":"true","singleValue":true}}],"combinator":"and"},"options":{}},"id":"if-1","name":"Is New?","type":"n8n-nodes-base.if","typeVersion":2,"position":[880,0]},
+    {"parameters":{"method":"POST","url":"={{ $env.ALERT_WEBHOOK_URL }}","sendBody":true,"specifyBody":"json","jsonBody":"={{ JSON.stringify({ text: $json.text, content: $json.text }) }}","options":{}},"id":"http-2","name":"Post Alert","type":"n8n-nodes-base.httpRequest","typeVersion":4.2,"position":[1120,-40]}
+  ],
+  "connections": {
+    "Every Hour":{"main":[[{"node":"NewsData: Latest News","type":"main","index":0}]]},
+    "NewsData: Latest News":{"main":[[{"node":"Split Articles","type":"main","index":0}]]},
+    "Split Articles":{"main":[[{"node":"Filter New & Format","type":"main","index":0}]]},
+    "Filter New & Format":{"main":[[{"node":"Is New?","type":"main","index":0}]]},
+    "Is New?":{"main":[[{"node":"Post Alert","type":"main","index":0}],[]]}
+  },
+  "settings": {"executionOrder":"v1"},
+  "active": false,
+  "pinData": {},
+  "meta": {}
+}

@@ -1,0 +1,18 @@
+{
+  "name": "NewsData — News Digest Email",
+  "nodes": [
+    {"parameters":{"rule":{"interval":[{"field":"days","triggerAtHour":8}]}},"id":"schedule-2","name":"Every Morning","type":"n8n-nodes-base.scheduleTrigger","typeVersion":1.2,"position":[0,0]},
+    {"parameters":{"url":"https://newsdata.io/api/1/latest","sendQuery":true,"queryParameters":{"parameters":[{"name":"apikey","value":"={{ $env.NEWSDATA_API_KEY }}"},{"name":"q","value":"technology"},{"name":"language","value":"en"}]},"options":{}},"id":"http-3","name":"NewsData: Latest News","type":"n8n-nodes-base.httpRequest","typeVersion":4.2,"position":[220,0]},
+    {"parameters":{"jsCode":"const res = $input.first().json;\nconst articles = Array.isArray(res.results) ? res.results : [];\nconst counts = { positive: 0, neutral: 0, negative: 0, unknown: 0 };\nconst items = [];\nfor (const a of articles) {\n  const s = (a.sentiment || 'unknown').toLowerCase();\n  if (counts[s] === undefined) { counts.unknown++; } else { counts[s]++; }\n  const kw = Array.isArray(a.keywords) ? a.keywords.slice(0, 5).join(', ') : '';\n  const summary = a.ai_summary || (a.description || '').slice(0, 160);\n  let li = '<li><b>' + (a.title || 'Untitled') + '</b>';\n  if (a.link) { li += '<br><small>' + a.link + '</small>'; }\n  if (kw) { li += '<br><small>Keywords: ' + kw + '</small>'; }\n  if (summary) { li += '<br><small>' + summary + '</small>'; }\n  li += '</li>';\n  items.push(li);\n}\nconst live = (counts.positive + counts.neutral + counts.negative) > 0;\nconst breakdown = live ? ('Positive: ' + counts.positive + ', Neutral: ' + counts.neutral + ', Negative: ' + counts.negative) : 'Sample (live sentiment requires a paid newsdata.io plan): Positive 6, Neutral 3, Negative 1';\nconst html = '<h2>News digest (' + articles.length + ' articles)</h2><p><b>Sentiment breakdown:</b> ' + breakdown + '</p><ul>' + items.join('') + '</ul>';\nconst subject = 'News digest - ' + articles.length + ' articles';\nreturn [{ json: { articleCount: articles.length, subject: subject, html: html } }];"},"id":"code-2","name":"Build Digest","type":"n8n-nodes-base.code","typeVersion":2,"position":[440,0]},
+    {"parameters":{"fromEmail":"digest@example.com","toEmail":"you@example.com","subject":"={{ $json.subject }}","html":"={{ $json.html }}","options":{}},"id":"email-1","name":"Send Email","type":"n8n-nodes-base.emailSend","typeVersion":2.1,"position":[660,0]}
+  ],
+  "connections": {
+    "Every Morning":{"main":[[{"node":"NewsData: Latest News","type":"main","index":0}]]},
+    "NewsData: Latest News":{"main":[[{"node":"Build Digest","type":"main","index":0}]]},
+    "Build Digest":{"main":[[{"node":"Send Email","type":"main","index":0}]]}
+  },
+  "settings": {"executionOrder":"v1"},
+  "active": false,
+  "pinData": {},
+  "meta": {}
+}

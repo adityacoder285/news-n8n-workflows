@@ -1,0 +1,18 @@
+{
+  "name": "NewsData — CRM Enrichment",
+  "nodes": [
+    {"parameters":{"httpMethod":"POST","path":"crm-enrich","responseMode":"responseNode","options":{}},"id":"webhook-1","name":"Webhook","type":"n8n-nodes-base.webhook","typeVersion":2,"position":[0,0],"webhookId":"crm-enrich"},
+    {"parameters":{"url":"https://newsdata.io/api/1/latest","sendQuery":true,"queryParameters":{"parameters":[{"name":"apikey","value":"={{ $env.NEWSDATA_API_KEY }}"},{"name":"q","value":"={{ $json.body.company }}"},{"name":"language","value":"en"}]},"options":{}},"id":"http-4","name":"NewsData: Latest News","type":"n8n-nodes-base.httpRequest","typeVersion":4.2,"position":[220,0]},
+    {"parameters":{"jsCode":"const company = ($('Webhook').first().json.body || {}).company || 'unknown';\nconst res = $input.first().json;\nconst articles = Array.isArray(res.results) ? res.results : [];\nconst kwCount = {};\nconst sent = { positive: 0, neutral: 0, negative: 0 };\nconst headlines = [];\nconst orgs = [];\nfor (const a of articles) {\n  const kws = Array.isArray(a.keywords) ? a.keywords : [];\n  for (const k of kws) { kwCount[k] = (kwCount[k] || 0) + 1; }\n  const s = (a.sentiment || '').toLowerCase();\n  if (sent[s] !== undefined) { sent[s]++; }\n  const aiOrg = Array.isArray(a.ai_org) ? a.ai_org : (a.ai_org ? [a.ai_org] : []);\n  for (const o of aiOrg) { if (orgs.indexOf(o) === -1) { orgs.push(o); } }\n  if (a.title) { headlines.push({ title: a.title, link: a.link || null, pubDate: a.pubDate || null }); }\n}\nconst topKeywords = Object.keys(kwCount).sort((x, y) => kwCount[y] - kwCount[x]).slice(0, 10);\nconst live = (sent.positive + sent.neutral + sent.negative) > 0;\nreturn [{ json: { company: company, articleCount: articles.length, topKeywords: topKeywords, organizations: orgs, recentHeadlines: headlines.slice(0, 5), sentiment: live ? sent : null, sentimentNote: live ? null : 'Sentiment requires a paid newsdata.io plan', generatedFrom: 'newsdata.io' } }];"},"id":"code-3","name":"Build Enrichment","type":"n8n-nodes-base.code","typeVersion":2,"position":[440,0]},
+    {"parameters":{"respondWith":"json","responseBody":"={{ JSON.stringify($json) }}","options":{}},"id":"respond-1","name":"Respond","type":"n8n-nodes-base.respondToWebhook","typeVersion":1,"position":[660,0]}
+  ],
+  "connections": {
+    "Webhook":{"main":[[{"node":"NewsData: Latest News","type":"main","index":0}]]},
+    "NewsData: Latest News":{"main":[[{"node":"Build Enrichment","type":"main","index":0}]]},
+    "Build Enrichment":{"main":[[{"node":"Respond","type":"main","index":0}]]}
+  },
+  "settings": {"executionOrder":"v1"},
+  "active": false,
+  "pinData": {},
+  "meta": {}
+}
